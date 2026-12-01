@@ -7,11 +7,16 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
+// QuickBooks API answers are loose JSON. One documented loose type for this module (ENGINEERING-STANDARDS §6);
+// replace it with real shapes when this robot next changes. Type-only: the deployed JavaScript is identical.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Loose = any;
+
 const SINCE = "2024-01-01";
 const TYPES = ["Invoice", "SalesReceipt", "Estimate", "PurchaseOrder", "Bill"];
 const SERIAL_RE = /\bS[A-Z]{1,4}\d{4,6}\b|\bYR[A-Z]{0,3}\d{4,6}\b/g;
 
-async function getQBToken(supabase: any) {
+async function getQBToken(supabase: Loose) {
   const { data: tokenRow } = await supabase.from("qb_tokens").select("*").limit(1).single();
   if (!tokenRow) throw new Error("QuickBooks not connected");
   if (new Date(tokenRow.access_token_expires_at) > new Date(Date.now() + 60_000)) return tokenRow;
@@ -34,7 +39,7 @@ async function getQBToken(supabase: any) {
 
 function uniq(a: string[]) { return [...new Set(a)]; }
 
-function keysFrom(doc: any, type: string) {
+function keysFrom(doc: Loose, type: string) {
   const parts: string[] = [doc.PrivateNote ?? "", doc.CustomerMemo?.value ?? "", doc.Memo ?? ""];
   for (const l of doc.Line ?? []) parts.push(l.Description ?? "");
   const textUp = parts.join(" \n ").toUpperCase();
@@ -45,9 +50,9 @@ function keysFrom(doc: any, type: string) {
   return { keys_serial: serial, keys_catl: catl, keys_contract: uniq(contract) };
 }
 
-function linesFrom(doc: any) {
-  const out: any[] = [];
-  (doc.Line ?? []).forEach((l: any, i: number) => {
+function linesFrom(doc: Loose) {
+  const out: Loose[] = [];
+  (doc.Line ?? []).forEach((l: Loose, i: number) => {
     const det = l.ItemBasedExpenseLineDetail ?? l.SalesItemLineDetail ?? l.AccountBasedExpenseLineDetail;
     if (!det) return; // subtotal, discount and group header lines
     const desc = l.Description ?? null;
@@ -88,7 +93,7 @@ Deno.serve(async (_req: Request) => {
         });
         if (!res.ok) return await finish({ ok: false, docs_fetched: fetched, error: `QuickBooks ${type} query said ${res.status}: ${(await res.text()).slice(0, 300)}` });
         const body = await res.json();
-        const list: any[] = body?.QueryResponse?.[type] ?? [];
+        const list: Loose[] = body?.QueryResponse?.[type] ?? [];
         if (list.length === 0) break;
         const docs = list.map((d) => ({
           qb_type: type, qb_id: d.Id, doc_number: d.DocNumber ?? null, txn_date: d.TxnDate ?? null,
