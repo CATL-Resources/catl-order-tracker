@@ -20,6 +20,15 @@ const GSC_SCOPES = [
   "https://www.googleapis.com/auth/userinfo.email",
 ].join(" ");
 
+// purpose=compose (2026-12-01): a SEPARATE sign-in that lets the Hub put reply DRAFTS in Tim's Gmail
+// ("Put in Tim's Drafts" on a lead). Stored in google_tokens_compose; it never replaces google_tokens
+// (Tim's read-only Gmail + Drive sign-in used by the scanning robots). Only Tim's account is accepted.
+const COMPOSE_SCOPES = [
+  "https://www.googleapis.com/auth/gmail.compose",
+  "https://www.googleapis.com/auth/userinfo.email",
+].join(" ");
+const COMPOSE_ACCOUNT = "timselect@gmail.com";
+
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
@@ -40,11 +49,17 @@ Deno.serve(async (req) => {
       authUrl.searchParams.set("response_type", "code");
       // purpose=gsc: a SEPARATE sign-in just for Google Search Console (read-only). It is stored in
       // google_tokens_gsc and never replaces the Drive/Gmail sign-in in google_tokens.
-      const isGsc = url.searchParams.get("purpose") === "gsc";
-      authUrl.searchParams.set("scope", isGsc ? GSC_SCOPES : SCOPES);
+      const purpose = url.searchParams.get("purpose");
+      const isGsc = purpose === "gsc";
+      const isCompose = purpose === "compose";
+      authUrl.searchParams.set("scope", isGsc ? GSC_SCOPES : isCompose ? COMPOSE_SCOPES : SCOPES);
       authUrl.searchParams.set("access_type", "offline");
       authUrl.searchParams.set("prompt", "consent");
       if (isGsc) authUrl.searchParams.set("state", "gsc");
+      if (isCompose) {
+        authUrl.searchParams.set("state", "compose");
+        authUrl.searchParams.set("login_hint", COMPOSE_ACCOUNT);
+      }
 
       return new Response(JSON.stringify({ authUrl: authUrl.toString(), redirectUri }), {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
@@ -74,6 +89,21 @@ Deno.serve(async (req) => {
       const userResp = await fetch("https://www.googleapis.com/oauth2/v2/userinfo", { headers: { Authorization: `Bearer ${tokenData.access_token}` } });
       const userInfo = await userResp.json();
       const expiresAt = new Date(Date.now() + (tokenData.expires_in || 3600) * 1000).toISOString();
+
+      if (url.searchParams.get("state") === "compose") {
+        const back = (r: string) => Response.redirect(`https://catlapp.com/equipment/leads?gmail=${r}`, 302);
+        // Drafts must land in Tim's Gmail and nowhere else: any other account is refused and nothing is saved.
+        if (String(userInfo.email || "").toLowerCase() !== COMPOSE_ACCOUNT) return back("wrong-account");
+        if (!tokenData.refresh_token) return back("no-lasting-signin");
+        const { error: delErr } = await supabase.from("google_tokens_compose").delete().not("id", "is", null);
+        if (delErr) throw new Error("Could not clear the old drafts sign-in: " + delErr.message);
+        const { error: insErr } = await supabase.from("google_tokens_compose").insert({
+          account_email: COMPOSE_ACCOUNT, access_token: tokenData.access_token, refresh_token: tokenData.refresh_token,
+          access_token_expires_at: expiresAt, scopes: COMPOSE_SCOPES.split(" "), updated_at: new Date().toISOString(),
+        });
+        if (insErr) throw new Error("Could not save the drafts sign-in: " + insErr.message);
+        return back("connected");
+      }
 
       if (url.searchParams.get("state") === "gsc") {
         if (!tokenData.refresh_token) {
