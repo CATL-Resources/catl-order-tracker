@@ -6,23 +6,28 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
+// Notion API answers are loose JSON. One documented loose type for this module (ENGINEERING-STANDARDS §6);
+// replace it with real shapes when this robot next changes. Type-only: the deployed JavaScript is identical.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Loose = any;
+
 const DATABASE_ID = "6c37dfa15d7f47be8317cb104df0c668";
 const NOTION_VERSION = "2022-06-28";
 
-function text(p: any): string | null {
+function text(p: Loose): string | null {
   if (!p) return null;
   const parts = p.title ?? p.rich_text;
   if (Array.isArray(parts)) {
-    const s = parts.map((t: any) => t.plain_text ?? "").join("").trim();
+    const s = parts.map((t: Loose) => t.plain_text ?? "").join("").trim();
     return s || null;
   }
   return null;
 }
-const multi = (p: any) => (p?.multi_select ?? []).map((o: any) => o.name);
-const num = (p: any) => (p?.number ?? null) === null ? null : String(p.number);
-const dateStart = (p: any) => p?.date?.start ?? null;
+const multi = (p: Loose) => (p?.multi_select ?? []).map((o: Loose) => o.name);
+const num = (p: Loose) => (p?.number ?? null) === null ? null : String(p.number);
+const dateStart = (p: Loose) => p?.date?.start ?? null;
 
-function flatten(page: any) {
+function flatten(page: Loose) {
   const pr = page.properties ?? {};
   return {
     notion_id: page.id,
@@ -69,7 +74,7 @@ Deno.serve(async (_req: Request) => {
     const key = Deno.env.get("NOTION_API_KEY");
     if (!key) return await finish({ ok: false, error: "NOTION_API_KEY is not set. Chandy needs to create the Notion connection and save its key." });
 
-    const pages: any[] = [];
+    const pages: Loose[] = [];
     let cursor: string | undefined;
     do {
       const res = await fetch(`https://api.notion.com/v1/databases/${DATABASE_ID}/query`, {
