@@ -56,6 +56,10 @@ Non-negotiables:
   `google-oauth-callback?action=auth_url&purpose=gsc` (Hub button) — it never replaces `google_tokens` (Tim's Drive/Gmail).
   Needs "Google Search Console API" enabled in the Google Cloud project that owns GOOGLE_CLIENT_ID. robot_health_run has
   `gsc_pull` (only alarms once connected) and `site_visits` (no website visit counted in 48h, from 2026-11-27).
+- Gmail drafts sign-in (2026-12-01): `google-oauth-callback?action=auth_url&purpose=compose` (Hub button on Leads) asks
+  only for `gmail.compose` and saves into `google_tokens_compose` (robot-only), ONLY for timselect@gmail.com (any other
+  account is refused, nothing saved), then sends the person back to catlapp.com/equipment/leads?gmail=<result>. It never
+  touches `google_tokens`. Used by the Hub robot `hub-gmail-draft` (source in catl-hub) to put reply drafts in Tim's Gmail.
 - Build plan and phase prompts: `EQUIPMENT-MANAGER-PLAN.md`.
 - Schema changes go through migration files in `supabase/migrations/`, additive
   only; every data write follows rollback → guarded write → read-back.
