@@ -17,7 +17,9 @@ jobs:
 
       - uses: supabase/setup-cli@v1
         with:
-          version: latest
+          # Pinned (2026-12-01): "latest" makes an anonymous GitHub API call that fails under its rate limit
+          # ("Failed to resolve latest Supabase CLI release"), which blocked a deploy. Bump on purpose.
+          version: 3.4.0
 
       - name: Deploy changed functions
         env:
