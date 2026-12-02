@@ -2,6 +2,8 @@
 
 Captured 2026-07-15 via Supabase MCP `list_edge_functions`. **54 live functions.** Dates are UTC.
 
+> **1 Dec 2026 (SEC-0 S2):** 46 of these were retired. See `../retired-functions/README.md`. This table is the July snapshot, kept for history.
+
 ⚑ = `updated_at` falls within the death window **2026-04-25 → 2026-05-12**.  
 `git?` = source present in this repo's `supabase/functions/<slug>/`.
 

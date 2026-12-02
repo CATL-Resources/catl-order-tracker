@@ -40,6 +40,10 @@ Non-negotiables:
   `supabase/functions/*/index.ts`; never leave a fix live-only.
 - The deploy job publishes ONLY the functions whose folders changed in the merged
   commit, and stops with an error if it cannot tell. It never deploys everything.
+- Retiring a robot (SEC-0 S2, 2026-12-01): move its folder to `supabase/retired-functions/`. On merge the deploy job
+  deletes the live copy and goes red if it is still live. Moving it back redeploys it. 46 old Lovable/one-time robots
+  were retired that day (list + what each did: `supabase/retired-functions/README.md`). Never delete: the Hub's robots
+  and `notify-web-lead` (called by the `web_leads_notify` trigger; its source is not in git yet, SEC-0 S3).
 - QuickBooks: the app's own sign-in lives in `qb_tokens` and is renewed daily by
   pg_cron `qb-refresh-token-daily` (09:17 UTC). It is separate from the QuickBooks
   connector inside Claude. The app may CREATE ESTIMATES in QuickBooks and nothing
