@@ -4,6 +4,14 @@ Operating rulebook for the edge-function fleet behind the CRLE Supabase project
 (`dubzwbfqlwhkpmpuejsy`). Keep it LEAN: rules and structural facts only. Deeper
 history lives in `project-memory.md` / `CATL-PROJECT-MEMORY.md`.
 
+## Before you build (CRLE-SKILLS-1 CS3, 2 Dec 2026; the skills are in `.claude/skills/`)
+
+- `vibe-security` before any robot, door, secret, upload or row-security change; every robot calls ONE door from `supabase/functions/_shared/doors.ts` first (see "Robot doors" below).
+- `crle-money-path` before anything touching estimates, orders, bills, invoices, QuickBooks or anything sent to a customer; `crle-pricing-and-freight` before anything that stores or sends a price; `crle-catalog` before anything about products.
+- `supabase` and `supabase-postgres-best-practices` before any migration, database function, cron job or edge function; data writes are rollback, guarded write, read-back.
+- Every change is a PR labeled `automerge` that merges itself on green (HER 1 Dec 2026 18:03 MT); a robot change goes live on that merge.
+- `verification-before-completion` before calling a piece done. The CRLE build list for all three repos is catl-hub `docs/handoff/QUEUE-OPEN.md`.
+
 ## Engineering standards (every session, every PR)
 
 Full rules, and the definition of done: @docs/ENGINEERING-STANDARDS.md
