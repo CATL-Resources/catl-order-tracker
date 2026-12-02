@@ -7,6 +7,7 @@ on:
     branches: [main]
     paths:
       - 'supabase/functions/**'
+      - 'supabase/retired-functions/**'
   workflow_dispatch:
     inputs:
       sha:
@@ -85,3 +86,40 @@ jobs:
               echo "Skipping $fn (no index.ts found)"
             fi
           done
+
+      # Retire (SEC-0 S2, 1 Dec 2026): a folder that APPEARS in supabase/retired-functions/ in this commit is
+      # deleted from the live project. Its code stays in git; moving the folder back brings it back.
+      - name: Take retired robots offline
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          PROJECT_REF: dubzwbfqlwhkpmpuejsy
+        run: |
+          # Never deleted here, whatever the folders say: the Hub's own robots (catl-hub repo) and the
+          # website-lead email robot that a database trigger calls.
+          PROTECTED=" catalog-qb-check catalog-qb-link hub-gmail-draft hub-qb-estimate qb-estimate-status notify-web-lead "
+          if ! ADDED=$(git diff --name-only --diff-filter=A HEAD~1 HEAD -- supabase/retired-functions/); then
+            echo "::error::Could not work out which robots were retired. Nothing was deleted."
+            exit 1
+          fi
+          RETIRED=$(echo "$ADDED" | grep -oP 'supabase/retired-functions/\K[^/]+(?=/)' | sort -u)
+          if [ -z "$RETIRED" ]; then
+            echo "No robots retired in this commit."
+            exit 0
+          fi
+          failed=""
+          for fn in $RETIRED; do
+            if [ -d "supabase/functions/$fn" ]; then
+              echo "::error::$fn is in BOTH folders. Not deleting it."; failed="$failed $fn"; continue
+            fi
+            case "$PROTECTED" in *" $fn "*) echo "::error::$fn is protected. Not deleting it."; failed="$failed $fn"; continue;; esac
+            echo "Taking $fn offline..."
+            supabase functions delete "$fn" --project-ref "$PROJECT_REF" --yes || echo "(delete reported an error for $fn; checking below)"
+          done
+          # Loud check: every retired robot must really be gone from the live project.
+          LIVE=" $(supabase functions list --project-ref "$PROJECT_REF" -o json | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log(JSON.parse(s).map(f=>f.slug).join(" ")))') "
+          for fn in $RETIRED; do
+            case "$PROTECTED" in *" $fn "*) continue;; esac
+            case "$LIVE" in *" $fn "*) echo "::error::$fn is STILL LIVE after delete."; failed="$failed $fn";; *) echo "Gone: $fn";; esac
+          done
+          if [ -n "$failed" ]; then echo "::error::Not retired:$failed"; exit 1; fi
+          echo "All retired robots are offline."
