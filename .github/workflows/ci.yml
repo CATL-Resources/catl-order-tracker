@@ -30,6 +30,10 @@ jobs:
           node-version: 22
           cache: npm
 
+      # SEC-0 S4 (backstop 1): every robot in supabase/functions/ calls a door from _shared/doors.ts. No baseline.
+      - name: Robot door check (every robot has a door)
+        run: node scripts/check-robot-doors.mjs
+
       - name: Install (exact versions from package-lock.json)
         run: npm ci
 

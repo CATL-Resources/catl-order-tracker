@@ -25,6 +25,7 @@ PR and every push to the default branch (`.github/workflows/ci.yml`); a red chec
 | Lint | `npm run lint` | Ratchet: CI fails only if the error count rises above `.lint-baseline` (668 pre-existing, almost all `no-explicit-any`). Lower that number whenever you clean some up |
 | Tests | `npm test` | vitest, jsdom. Only the scaffold placeholder test exists; the 55 edge functions have no tests |
 | Build | `npm run build` | `vite build` |
+| Robot doors | `node scripts/check-robot-doors.mjs` | SEC-0 S4: every `supabase/functions/<name>/index.ts` imports `../_shared/doors.ts` and calls `requireStaff(`, `requireCronSecret(` or `publicDoor(` (comments do not count; `_` folders skipped). No baseline: one robot without a door is red. Same file in catl-hub; keep them identical |
 
 Non-negotiables:
 
