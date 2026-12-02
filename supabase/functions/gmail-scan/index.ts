@@ -1,5 +1,6 @@
 // gmail-scan v6 — Precise equipment detection: QB estimate approvals always flagged; promo junk blocked; strict cattle equipment keywords only
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { requireCronSecret, refuse401 } from "../_shared/doors.ts";
 
 const corsHeaders = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type", "Content-Type": "application/json" };
 
@@ -281,8 +282,11 @@ async function resolveCustomerId(supabase: any, fromEmail: string, toEmail: stri
   return null;
 }
 
-Deno.serve(async (req) => {
+Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
+  // Door (SEC-0 S3): only our own schedule may run this robot (header x-robot-secret, checked against Vault).
+  const door = await requireCronSecret(req);
+  if (!door.allowed) { console.warn("[gmail-scan] refused:", door.why); return refuse401(); }
   try {
     const body = await req.json().catch(() => ({}));
     const maxResults = body.max_results || 30;

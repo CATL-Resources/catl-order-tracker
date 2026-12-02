@@ -1,4 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.4";
+import { publicDoor } from "../_shared/doors.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -16,6 +17,9 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
   }
+  // Door (SEC-0 S3): public on purpose (the driver opens a shared link). It only ever returns the one freight run its
+  // share token names, read-only, and only the fields a driver needs.
+  publicDoor("driver link for one freight run");
 
   try {
     let token: string | null = null;

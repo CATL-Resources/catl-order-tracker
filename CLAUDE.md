@@ -44,7 +44,18 @@ Non-negotiables:
 - Retiring a robot (SEC-0 S2, 2026-12-01): move its folder to `supabase/retired-functions/`. On merge the deploy job
   deletes the live copy and goes red if it is still live. Moving it back redeploys it. 46 old Lovable/one-time robots
   were retired that day (list + what each did: `supabase/retired-functions/README.md`). Never delete: the Hub's robots
-  and `notify-web-lead` (called by the `web_leads_notify` trigger; its source is not in git yet, SEC-0 S3).
+  and `notify-web-lead` (called by the `web_leads_notify` trigger; source in git since SEC-0 S3).
+- Robot doors (SEC-0 S3, 2026-12-02): every robot calls ONE door from `supabase/functions/_shared/doors.ts` first:
+  `requireStaff(req)` (signed in + `is_staff()`), `requireCronSecret(req)` (header `x-robot-secret`, checked by
+  `public.robot_secret_ok()` against Vault secret `robot_cron_secret`; the secret never leaves the database), or
+  `publicDoor(reason)` (outsiders must reach it; the robot's own narrow check sits next to the call). Schedules and the
+  lead trigger read the secret from `vault.decrypted_secrets` in their `net.http_post` headers (migration
+  `20261202140000_robot_doors_secret.sql`). A new scheduled robot = its cron command sends that header. Never create a
+  database function that RETURNS the secret (public functions are callable by the anonymous key).
+  Public robots' own checks: qb-auth-callback (state cookie from qb-auth-start + only CATL's QuickBooks company),
+  google-oauth-callback (saves only a Google account on `auth_allowed_emails`), freight-share (one run per token,
+  read-only), process-inbound-email (Resend signature when `RESEND_WEBHOOK_SECRET` is set), process-call-recording
+  (`x-upload-secret`, fails closed). A change to `_shared/` redeploys every robot that imports it.
 - QuickBooks: the app's own sign-in lives in `qb_tokens` and is renewed daily by
   pg_cron `qb-refresh-token-daily` (09:17 UTC). It is separate from the QuickBooks
   connector inside Claude. The app may CREATE ESTIMATES in QuickBooks and nothing

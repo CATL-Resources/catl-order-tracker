@@ -1,10 +1,14 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { requireCronSecret, refuse200 } from "../_shared/doors.ts";
 
 // One-off manual refresh: exchanges the stored QuickBooks refresh_token for a new
 // access_token + refresh_token pair (Intuit rotates the refresh token on every use)
 // and writes both back to qb_tokens. Mirrors qb-auth-callback's token exchange.
 Deno.serve(async (req: Request) => {
+  // Door (SEC-0 S3): only our own schedule may run this robot (header x-robot-secret, checked against Vault).
+  const door = await requireCronSecret(req);
+  if (!door.allowed) { console.warn("[qb-refresh-token] refused:", door.why); return refuse200(); }
   const clientId = Deno.env.get('QB_CLIENT_ID')!;
   const clientSecret = Deno.env.get('QB_CLIENT_SECRET')!;
   const supabaseUrl = Deno.env.get('SUPABASE_URL')!;
