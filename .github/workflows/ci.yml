@@ -1,9 +1,15 @@
 # CI gates. Runs on every pull request and every push to main. Nobody has to remember to run these.
 # A red check means "do not merge" — fix the cause, never the check. See docs/ENGINEERING-STANDARDS.md.
+#
+# Automatic merge (Chandy, 1 Dec 2026, CS0): a pull request labeled "automerge" is merged by GitHub as soon as
+# EVERY check below is green. Claude adds the label to the pull requests it opens. Label "hold" stops it; removing
+# "hold" lets it go. A merged robot change (supabase/functions/) goes live: the job then starts the deploy workflow,
+# because a merge made by GitHub's own token does not fire the deploy's usual "push to main" trigger.
 name: CI
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, edited, labeled, unlabeled]
   push:
     branches: [main]
 
@@ -109,3 +115,31 @@ jobs:
             exit 1
           fi
           echo "All four sections present."
+
+  automerge:
+    name: Automatic merge (label automerge, all checks green)
+    needs: [gates, lint, pr-summary]
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      !github.event.pull_request.draft &&
+      contains(github.event.pull_request.labels.*.name, 'automerge') &&
+      !contains(github.event.pull_request.labels.*.name, 'hold')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+    steps:
+      - name: Merge, then start the robot deploy for the merged commit
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+        run: |
+          gh pr merge "$PR" --repo "$REPO" --squash --delete-branch
+          sha=$(gh pr view "$PR" --repo "$REPO" --json mergeCommit -q .mergeCommit.oid)
+          if [ -z "$sha" ]; then echo "::error::Merged, but could not read the merge commit, so the robot deploy was NOT started."; exit 1; fi
+          echo "Merged as $sha. Starting Deploy Edge Functions for it."
+          gh workflow run deploy-edge-functions.yml --repo "$REPO" --ref main -f sha="$sha"

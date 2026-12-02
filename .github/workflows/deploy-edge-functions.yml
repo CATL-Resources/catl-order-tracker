@@ -1,10 +1,17 @@
 name: Deploy Edge Functions
 
+# Starts two ways: a push to main that touches supabase/functions/ (a merge by a person), or a manual start with the
+# merged commit's id (the CI "automerge" job does this, because GitHub's own merges do not fire push runs).
 on:
   push:
     branches: [main]
     paths:
       - 'supabase/functions/**'
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: Merged commit on main to deploy from
+        required: true
 
 jobs:
   deploy:
@@ -12,8 +19,20 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          # Two commits, so the step below can compare this push with the one before it.
-          fetch-depth: 2
+          ref: main
+          # Enough history to confirm a manually started commit really is on main.
+          fetch-depth: 50
+
+      - name: Use the commit to deploy (must be on main)
+        env:
+          SHA: ${{ inputs.sha || github.sha }}
+        run: |
+          if ! git merge-base --is-ancestor "$SHA" HEAD; then
+            echo "::error::Commit $SHA is not on main (or is older than 50 commits). Nothing was deployed."
+            exit 1
+          fi
+          git checkout --quiet "$SHA"
+          echo "Deploying from $SHA"
 
       - uses: supabase/setup-cli@v1
         with:
