@@ -6,6 +6,7 @@
 // Only ever emails CATL's own address. Always answers HTTP 200 with { success, ... }.
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { requireCronSecret, refuse401 } from "../_shared/doors.ts";
 
 const TO = ["equipment@catlresources.com"];
 const FROM = "CATL Equipment Manager <website@catlresources.com>";
@@ -32,6 +33,9 @@ async function sendEmail(subject: string, text: string): Promise<{ ok: boolean; 
 }
 
 Deno.serve(async (req: Request) => {
+  // Door (SEC-0 S3): only our own schedule may run this robot (header x-robot-secret, checked against Vault).
+  const door = await requireCronSecret(req);
+  if (!door.allowed) { console.warn("[robot-health-check] refused:", door.why); return refuse401(); }
   const reply = (payload: Record<string, unknown>) => {
     if (payload.success === false) console.error("[robot-health-check] FAILED", JSON.stringify(payload));
     return new Response(JSON.stringify(payload), { status: 200, headers: { "Content-Type": "application/json" } });

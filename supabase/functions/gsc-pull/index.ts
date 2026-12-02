@@ -9,6 +9,7 @@
 // Every run is logged in gsc_pull_runs; robot_health_run() alarms if a connected pull stops working.
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { requireCronSecret, refuse401 } from "../_shared/doors.ts";
 
 type TokenRow = { id: string; account_email: string | null; access_token: string | null; refresh_token: string | null; access_token_expires_at: string | null; site_url: string | null };
 type GscRow = { keys: string[]; clicks: number; impressions: number; ctr: number; position: number };
@@ -47,7 +48,10 @@ async function query(token: string, site: string, body: Record<string, unknown>)
   return out;
 }
 
-Deno.serve(async (_req: Request) => {
+Deno.serve(async (req: Request) => {
+  // Door (SEC-0 S3): only our own schedule may run this robot (header x-robot-secret, checked against Vault).
+  const door = await requireCronSecret(req);
+  if (!door.allowed) { console.warn("[gsc-pull] refused:", door.why); return refuse401(); }
   const supabase = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
   const started = new Date().toISOString();
   const log = async (ok: boolean, rows: number, note: string | null, error: string | null) => {

@@ -5,6 +5,7 @@
 // Each run is logged in notion_mirror_runs; the daily robot alarm emails equipment@ if it stalls.
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { requireCronSecret, refuse401 } from "../_shared/doors.ts";
 
 // Notion API answers are loose JSON. One documented loose type for this module (ENGINEERING-STANDARDS §6);
 // replace it with real shapes when this robot next changes. Type-only: the deployed JavaScript is identical.
@@ -60,7 +61,10 @@ function flatten(page: Loose) {
   };
 }
 
-Deno.serve(async (_req: Request) => {
+Deno.serve(async (req: Request) => {
+  // Door (SEC-0 S3): only our own schedule may run this robot (header x-robot-secret, checked against Vault).
+  const door = await requireCronSecret(req);
+  if (!door.allowed) { console.warn("[notion-mirror] refused:", door.why); return refuse401(); }
   const supabase = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
   const started = new Date().toISOString();
   const { data: run } = await supabase.from("notion_mirror_runs").insert({ source: "notion-mirror robot", started_at: started }).select("id").single();

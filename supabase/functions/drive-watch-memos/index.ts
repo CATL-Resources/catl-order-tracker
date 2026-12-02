@@ -18,6 +18,7 @@
 //       query) so the now-larger scan can't exceed PostgREST limits and silently
 //       under-report already-done files.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.4";
+import { requireCronSecret, refuse401 } from "../_shared/doors.ts";
 
 const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type", "Content-Type": "application/json" };
 
@@ -341,8 +342,11 @@ async function processFile(supabase: any, accessToken: string, file: any, source
   return fr;
 }
 
-Deno.serve(async (req) => {
+Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: cors });
+  // Door (SEC-0 S3): only our own schedule may run this robot (header x-robot-secret, checked against Vault).
+  const door = await requireCronSecret(req);
+  if (!door.allowed) { console.warn("[drive-watch-memos] refused:", door.why); return refuse401(); }
   const supabase = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
   const results: any[] = [];
   try {

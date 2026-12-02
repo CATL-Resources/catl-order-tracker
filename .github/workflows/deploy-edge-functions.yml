@@ -57,6 +57,14 @@ jobs:
           # Extract unique function names from changed paths
           FUNCTIONS=$(echo "$CHANGED" | grep -oP 'supabase/functions/\K[^/]+' | sort -u)
           
+          # Shared code (supabase/functions/_shared/, e.g. the robot doors) is bundled into each robot that imports it,
+          # so a change there redeploys every robot that uses it (SEC-0 S3).
+          if echo "$FUNCTIONS" | grep -qx "_shared"; then
+            USERS=$(grep -l "_shared/" supabase/functions/*/index.ts 2>/dev/null | grep -oP 'supabase/functions/\K[^/]+' | sort -u)
+            echo "Shared code changed; also deploying: $USERS"
+            FUNCTIONS=$(printf "%s\n%s\n" "$FUNCTIONS" "$USERS" | grep -vx "_shared" | sort -u)
+          fi
+
           if [ -z "$FUNCTIONS" ]; then
             echo "No function folders changed. Nothing to deploy."
             exit 0

@@ -3,6 +3,7 @@
 // Pipeline: BCR uploads audio → Deepgram transcribes → Claude classifies + extracts → routed by type
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.4";
+import { publicDoor } from "../_shared/doors.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -32,9 +33,12 @@ Deno.serve(async (req) => {
     // =============================================
     // STEP 0: Auth check
     // =============================================
+    // Door (SEC-0 S3): public on purpose (a phone uploader posts audio here), but only with the upload secret.
+    // Fails closed: if CALL_UPLOAD_SECRET is not set, nobody gets in (it used to let everyone in).
+    publicDoor("phone call uploader, x-upload-secret required");
     const uploadSecret = Deno.env.get("CALL_UPLOAD_SECRET");
     const providedSecret = req.headers.get("x-upload-secret");
-    if (uploadSecret && providedSecret !== uploadSecret) {
+    if (!uploadSecret || providedSecret !== uploadSecret) {
       return new Response(JSON.stringify({ success: false, error: "Unauthorized" }), { status: 200, headers: corsHeaders });
     }
 
