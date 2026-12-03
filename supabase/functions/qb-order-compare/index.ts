@@ -4,6 +4,8 @@
 // Pulls estimates, POs, bills, invoices and sales receipts since 2024 with their line items, finds contract / serial / CATL
 // numbers in them, saves the copy in qb_docs + qb_doc_lines, then qb_compare_run() creates Daniels/Rawhide units,
 // matches orders, refreshes unit specs and rebuilds qb_mismatches.
+// 2 Dec 2026: also keeps each document's status and sent details (trackFrom) so the Hub can show which estimates
+// Tim emailed, which the customer accepted, and which became invoices (view qb_estimates_tracker).
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { requireCronSecret, refuse200 } from "../_shared/doors.ts";
@@ -49,6 +51,23 @@ function keysFrom(doc: Loose, type: string) {
   const contract = uniq([...textUp.matchAll(/\b(4\d{4})\b/g)].map((m) => m[1]));
   if ((type === "PurchaseOrder" || type === "Bill") && /^\d{5}$/.test(doc.DocNumber ?? "")) contract.push(doc.DocNumber);
   return { keys_serial: serial, keys_catl: catl, keys_contract: uniq(contract) };
+}
+
+// Status and sent details. QuickBooks fills TxnStatus/EmailStatus/DeliveryInfo on sales forms; other types leave them empty.
+function trackFrom(doc: Loose) {
+  return {
+    txn_status: doc.TxnStatus ?? null,
+    email_status: doc.EmailStatus ?? null,
+    sent_at: doc.DeliveryInfo?.DeliveryTime ?? null,
+    sent_to: doc.BillEmail?.Address ?? null,
+    accepted_by: doc.AcceptedBy ?? null,
+    accepted_date: doc.AcceptedDate ?? null,
+    expiration_date: doc.ExpirationDate ?? null,
+    linked_txns: (doc.LinkedTxn ?? []).map((x: Loose) => ({ type: x.TxnType, id: x.TxnId })),
+    memo: doc.PrivateNote ?? null,
+    qb_created_at: doc.MetaData?.CreateTime ?? null,
+    qb_updated_at: doc.MetaData?.LastUpdatedTime ?? null,
+  };
 }
 
 function linesFrom(doc: Loose) {
@@ -103,7 +122,7 @@ Deno.serve(async (req: Request) => {
           qb_type: type, qb_id: d.Id, doc_number: d.DocNumber ?? null, txn_date: d.TxnDate ?? null,
           party_name: d.CustomerRef?.name ?? d.VendorRef?.name ?? null,
           party_id: d.CustomerRef?.value ?? d.VendorRef?.value ?? null,
-          total: d.TotalAmt ?? null, balance: d.Balance ?? null, ...keysFrom(d, type), lines: linesFrom(d),
+          total: d.TotalAmt ?? null, balance: d.Balance ?? null, ...keysFrom(d, type), ...trackFrom(d), lines: linesFrom(d),
         }));
         for (let i = 0; i < docs.length; i += 250) {
           const { error } = await supabase.rpc("qb_docs_save", { p_docs: docs.slice(i, i + 250) });
