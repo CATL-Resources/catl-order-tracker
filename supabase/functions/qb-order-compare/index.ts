@@ -6,6 +6,7 @@
 // matches orders, refreshes unit specs and rebuilds qb_mismatches.
 // 2 Dec 2026: also keeps each document's status and sent details (trackFrom) so the Hub can show which estimates
 // Tim emailed, which the customer accepted, and which became invoices (view qb_estimates_tracker).
+// 3 Dec 2026: also saves every Inventory item's quantity on hand, cost and price into qb_items (State of the Union).
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { requireCronSecret, refuse200 } from "../_shared/doors.ts";
@@ -134,6 +135,27 @@ Deno.serve(async (req: Request) => {
       }
     }
     if (fetched === 0) return await finish({ ok: false, docs_fetched: 0, error: "QuickBooks returned no documents; not rebuilding the list." });
+
+    // Inventory item counts (read-only). Saved to qb_items for the State of the Union report.
+    let itemStart = 1;
+    while (true) {
+      const q = `SELECT * FROM Item WHERE Type = 'Inventory' STARTPOSITION ${itemStart} MAXRESULTS 500`;
+      const res = await fetch(`${base}/v3/company/${tok.realm_id}/query?query=${encodeURIComponent(q)}&minorversion=75`, {
+        headers: { Authorization: `Bearer ${tok.access_token}`, Accept: "application/json" },
+      });
+      if (!res.ok) return await finish({ ok: false, docs_fetched: fetched, error: `QuickBooks Item query said ${res.status}: ${(await res.text()).slice(0, 300)}` });
+      const list: Loose[] = (await res.json())?.QueryResponse?.Item ?? [];
+      if (list.length === 0) break;
+      const rows = list.map((it) => ({
+        qb_id: it.Id, name: it.Name, full_name: it.FullyQualifiedName ?? it.Name, item_type: it.Type, active: it.Active,
+        qty_on_hand: it.QtyOnHand ?? 0, purchase_cost: it.PurchaseCost ?? null, unit_price: it.UnitPrice ?? null,
+        qb_updated_at: it.MetaData?.LastUpdatedTime ?? null,
+      }));
+      const { error } = await supabase.rpc("qb_items_save", { p_items: rows });
+      if (error) return await finish({ ok: false, docs_fetched: fetched, error: `Saving inventory items failed: ${error.message}` });
+      if (list.length < 500) break;
+      itemStart += 500;
+    }
 
     const { data, error } = await supabase.rpc("qb_compare_run", { p_fetch_started: started });
     if (error) return await finish({ ok: false, docs_fetched: fetched, error: `Matching failed: ${error.message}` });
