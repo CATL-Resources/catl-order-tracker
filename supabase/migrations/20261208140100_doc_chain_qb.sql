@@ -1,0 +1,17 @@
+-- TITLE: Document chain v2, step 1 - QuickBooks half (estimate, our PO, Moly bill, customer invoice)
+-- Plan: CRLE Analysis project doc claude/plan-2026-12-08-document-chain-v2.md.
+-- READ-ONLY on QuickBooks: it reads the copies qb-order-compare keeps (qb_docs, qb_doc_lines). Nothing is sent to anyone.
+-- Live in production: applied 8 Dec 2026 (pasted by Chandy) and 13 Dec 2026 (rules round: Chest Bar, stock pumps, slots,
+-- add-on POs, partial invoices, $1 rounding). Safe to run again: tables if-not-exists, functions replaced, inserts skip existing.
+-- Uses "x := (select ...)" instead of "select ... into x": the Supabase SQL Editor misreads the latter as creating table x.
+--
+-- What it does for every active unit (orders.archived_at is null), every hour at :41 (after qb-order-compare at :23):
+--   1. Finds the unit's papers (our PO by contract number, Moly bill linked to it, invoice by serial/CATL/contract,
+--      estimate the invoice came from or same customer + same main item). A paper carrying this unit's numbers but made
+--      out to someone else is never used; it is listed as a difference instead.
+--   2. Fills slots catl_estimate, catl_purchase_order, qb_bill, catl_customer_invoice (only empty ones or its own).
+--   3. Compares option by option by QuickBooks product id; sides and quantities count. Estimate vs PO without prices,
+--      PO vs bill and estimate vs invoice with prices (gaps under $1 are rounding).
+--   4. One hub_alerts row (kind doc_chain) when the set of units with differences changes.
+--   5. Heartbeat robot_heartbeats 'doc-chain-qb'; hub_robot_problems() alarms when broken or 90 minutes late.
+
