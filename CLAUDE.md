@@ -6,6 +6,7 @@ history lives in `project-memory.md` / `CATL-PROJECT-MEMORY.md`.
 
 ## Before you build (CRLE-SKILLS-1 CS3, 2 Dec 2026; the skills are in `.claude/skills/`)
 
+- Read Chandy's business rulings first: catl-hub `docs/knowledge/` (start at its README; on GitHub at CATL-Resources/catl-hub, branch master), above all `RULINGS-PRODUCT-AND-PRICING.md`, `RULINGS-HUB-AND-WORKFLOW.md` and `QUICKBOOKS.md`. Where a skill here and a ruling disagree, the newer ruling wins. `AGENTS.md` carries the same pointer for other AI tools; CI checks both still point there.
 - `vibe-security` before any robot, door, secret, upload or row-security change; every robot calls ONE door from `supabase/functions/_shared/doors.ts` first (see "Robot doors" below).
 - `crle-money-path` before anything touching estimates, orders, bills, invoices, QuickBooks or anything sent to a customer; `crle-pricing-and-freight` before anything that stores or sends a price; `crle-catalog` before anything about products.
 - `supabase` and `supabase-postgres-best-practices` before any migration, database function, cron job or edge function; data writes are rollback, guarded write, read-back.

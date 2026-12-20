@@ -34,6 +34,14 @@ jobs:
       - name: Robot door check (every robot has a door)
         run: node scripts/check-robot-doors.mjs
 
+      # Business rulings (20 Dec 2026) live in catl-hub docs/knowledge/; both instruction files must keep pointing there.
+      - name: Knowledge pointer check
+        run: |
+          for f in CLAUDE.md AGENTS.md; do
+            grep -q "catl-hub" "$f" && grep -q "docs/knowledge/" "$f" || { echo "$f no longer points to catl-hub docs/knowledge/"; exit 1; }
+          done
+          echo "CLAUDE.md and AGENTS.md point to catl-hub docs/knowledge/."
+
       - name: Install (exact versions from package-lock.json)
         run: npm ci
 
