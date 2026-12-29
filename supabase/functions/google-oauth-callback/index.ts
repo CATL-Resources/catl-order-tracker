@@ -30,6 +30,14 @@ const COMPOSE_SCOPES = [
 ].join(" ");
 const COMPOSE_ACCOUNT = "timselect@gmail.com";
 
+// purpose=calendar (2026-12-29, Tim's request 8): a SEPARATE read-only sign-in for the Hub's Rentals page. Stored in
+// google_tokens_calendar; it never replaces another sign-in. Any staff Google account works that can open the Equipment calendar.
+const CALENDAR_SCOPES = [
+  "https://www.googleapis.com/auth/calendar.events.readonly",
+  "https://www.googleapis.com/auth/userinfo.email",
+].join(" ");
+const EQUIPMENT_CALENDAR = "ji86754fscva49h1hblkgotpeo@group.calendar.google.com";
+
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
@@ -57,10 +65,12 @@ Deno.serve(async (req) => {
       const purpose = url.searchParams.get("purpose");
       const isGsc = purpose === "gsc";
       const isCompose = purpose === "compose";
-      authUrl.searchParams.set("scope", isGsc ? GSC_SCOPES : isCompose ? COMPOSE_SCOPES : SCOPES);
+      const isCalendar = purpose === "calendar";
+      authUrl.searchParams.set("scope", isGsc ? GSC_SCOPES : isCompose ? COMPOSE_SCOPES : isCalendar ? CALENDAR_SCOPES : SCOPES);
       authUrl.searchParams.set("access_type", "offline");
       authUrl.searchParams.set("prompt", "consent");
       if (isGsc) authUrl.searchParams.set("state", "gsc");
+      if (isCalendar) authUrl.searchParams.set("state", "calendar");
       if (isCompose) {
         authUrl.searchParams.set("state", "compose");
         authUrl.searchParams.set("login_hint", COMPOSE_ACCOUNT);
@@ -75,6 +85,8 @@ Deno.serve(async (req) => {
       const code = url.searchParams.get("code");
       const error = url.searchParams.get("error");
 
+      // Pressing Cancel at Google for the calendar goes back to Rentals. Nothing was saved.
+      if (error && url.searchParams.get("state") === "calendar") return Response.redirect("https://catlapp.com/equipment/rentals?calendar=cancelled", 302);
       if (error) return new Response(`<html><body><h2>Authorization failed</h2><p>${error}</p></body></html>`, { headers: { "Content-Type": "text/html" } });
       if (!code) return new Response(`<html><body><h2>No authorization code received</h2></body></html>`, { headers: { "Content-Type": "text/html" } });
 
@@ -116,6 +128,27 @@ Deno.serve(async (req) => {
           access_token_expires_at: expiresAt, scopes: COMPOSE_SCOPES.split(" "), updated_at: new Date().toISOString(),
         });
         if (insErr) throw new Error("Could not save the drafts sign-in: " + insErr.message);
+        return back("connected");
+      }
+
+      if (url.searchParams.get("state") === "calendar") {
+        const back = (r: string) => Response.redirect(`https://catlapp.com/equipment/rentals?calendar=${r}`, 302);
+        if (!tokenData.refresh_token) return back("no-lasting-signin");
+        // Opened once before anything is saved, so a sign-in that can't read the calendar never replaces one that can.
+        const look = await fetch(`https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(EQUIPMENT_CALENDAR)}/events?maxResults=1`, { headers: { Authorization: `Bearer ${tokenData.access_token}` } });
+        if (!look.ok) {
+          const why = JSON.stringify(await look.json().catch(() => ({})));
+          console.warn("google-oauth-callback: calendar refused:", look.status, why.slice(0, 500));
+          return back(/accessNotConfigured|SERVICE_DISABLED/.test(why) ? "not-enabled" : "cannot-see");
+        }
+        const { data: saved, error: insErr } = await supabase.from("google_tokens_calendar").insert({
+          account_email: signedIn, access_token: tokenData.access_token, refresh_token: tokenData.refresh_token,
+          access_token_expires_at: expiresAt, scopes: CALENDAR_SCOPES.split(" "), updated_at: new Date().toISOString(),
+        }).select("id").single();
+        if (insErr) throw new Error("Could not save the calendar sign-in: " + insErr.message);
+        const { error: delErr } = await supabase.from("google_tokens_calendar").delete().neq("id", saved.id);
+        // The newest sign-in is the one used, so an old one left behind does no harm.
+        if (delErr) console.warn("google-oauth-callback: the old calendar sign-in was not cleared:", delErr.message);
         return back("connected");
       }
 

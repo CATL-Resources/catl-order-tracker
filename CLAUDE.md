@@ -92,6 +92,9 @@ Non-negotiables:
   only for `gmail.compose` and saves into `google_tokens_compose` (robot-only), ONLY for timselect@gmail.com (any other
   account is refused, nothing saved), then sends the person back to catlapp.com/equipment/leads?gmail=<result>. It never
   touches `google_tokens`. Used by the Hub robot `hub-gmail-draft` (source in catl-hub) to put reply drafts in Tim's Gmail.
+- Equipment calendar sign-in (2026-12-29, Tim's request 8): `google-oauth-callback?action=auth_url&purpose=calendar` (Hub button on Rentals) asks
+  only to read calendar events and saves into `google_tokens_calendar` (robot-only), for any staff Google account that can open the Equipment
+  calendar (it is opened once before anything is saved). Used by the Hub robot `rentals-calendar` (source in catl-hub). Test: `index.test.mjs` beside it.
 - Build plan and phase prompts: `EQUIPMENT-MANAGER-PLAN.md`.
 - Schema changes go through migration files in `supabase/migrations/`, additive
   only; every data write follows rollback → guarded write → read-back.
