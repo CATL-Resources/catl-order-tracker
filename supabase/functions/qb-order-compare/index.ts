@@ -85,6 +85,9 @@ function linesFrom(doc: Loose) {
       qty: det.Qty ?? null,
       unit_price: det.UnitPrice ?? null,
       amount: l.Amount ?? null,
+      // Whose name staff put on the line. A blank among named lines means it is for our own inventory (Chandy, 29 Dec 2026).
+      customer_id: det.CustomerRef?.value ?? null,
+      customer_name: det.CustomerRef?.name ?? null,
       serials: uniq([...((desc ?? "").toUpperCase().matchAll(SERIAL_RE))].map((m) => m[0])),
     });
   });
